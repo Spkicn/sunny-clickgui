@@ -42,6 +42,10 @@ public sealed partial class ClickGuiEngine
         _transitionSample = sample;
         if (sample.IsInvisible)
         {
+            if (!_isOpen && !_isClosing)
+            {
+                DrawDesktopHud(host);
+            }
             if (HasActiveNotifications)
             {
                 DrawNotifications(host);

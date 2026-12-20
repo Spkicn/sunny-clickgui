@@ -64,8 +64,6 @@ public sealed record NotificationRequest(
 public interface IModuleContext
 {
     void Log(string message);
-    void SetBrandTitle(string title);
-    string BrandTitle { get; }
     bool IsModuleEnabled(string moduleId);
     IReadOnlyList<string> GetEnabledModuleNames(string? excludeCategory = "System");
     NotificationSettings NotificationSettings { get; }

@@ -778,6 +778,7 @@ public sealed partial class ClickGuiEngine
             active = true;
         }
 
+        TickLiveHud(now);
         bool needsRender = _dirty || active;
         _dirty = false;
         return needsRender;

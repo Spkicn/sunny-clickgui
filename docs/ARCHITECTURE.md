@@ -1,6 +1,6 @@
 # Sunny ClickGUI — 工程架构
 
-> 最后更新：2026-12-20
+> 最后更新：2026-12-21
 > 本文描述**当前**桌面端实现：.NET 6 + Vortice 绑定的 Direct3D 11 / Direct2D 1.1 / DirectWrite / DirectComposition 原生叠加层，以及完全解耦的插件化 ClickGUI + HUD Editor + Profile + Notification 框架（Sunny.sln）。
 >
 > - 视觉与交互唯一事实源：[prototype-gemini/](../prototype-gemini/index.html) 与 [DESIGN-SPEC.md](DESIGN-SPEC.md)
@@ -21,17 +21,19 @@ Sunny.ClickGui               引擎 + 原生渲染 + 插件加载器 + 框架内
         │
 SunnyToolbox                 薄启动宿主（WinExe），只做组装与 CLI 分发
         ▲
-Sunny.Modules.BuiltIn        内置模块卡带（net6.0），只引用 Contracts（含 Combat/Movement/Render/Other/HUD/World/Process）
+Sunny.Modules.BuiltIn        内置功能卡带（net6.0），只引用 Contracts（HUD 实时监控 + Process 内存清理）
 plugins/*.dll                外部插件卡带，同样只引用 Contracts（支持普通模块与 IHudWidgetModule）
 ```
 
 | 项目 | 目标框架 | 关键配置 | 依赖 |
 |---|---|---|---|
-| [src/Sunny.ClickGui.Contracts/](../src/Sunny.ClickGui.Contracts/) | `net6.0` | — | 无 |
-| [src/Sunny.ClickGui/](../src/Sunny.ClickGui/) | `net6.0-windows` | `AllowUnsafeBlocks=true`；`Vortice.Direct2D1` / `Vortice.Direct3D11` / `Vortice.DirectComposition` / `Vortice.DXGI` **2.4.2** | 仅 Contracts |
-| [src/Sunny.Modules.BuiltIn/](../src/Sunny.Modules.BuiltIn/) | `net6.0` | — | 仅 Contracts |
-| [src/SunnyToolbox/](../src/SunnyToolbox/) | `net6.0-windows`、`WinExe` | `app.manifest`（PerMonitorV2）、`InvariantGlobalization` | ClickGui + Modules.BuiltIn |
-| [tests/Sunny.ClickGui.Tests/](../tests/Sunny.ClickGui.Tests/) | `net6.0-windows` | xunit 2.6.6 / Microsoft.NET.Test.Sdk 17.8.0 | Contracts + ClickGui |
+| [src/Sunny.ClickGui.Contracts/](../src/Sunny.ClickGui.Contracts/) | `net6.0` | MIT 开源包元数据 + XML 文档注释 | 无 |
+| [src/Sunny.ClickGui/](../src/Sunny.ClickGui/) | `net6.0-windows` | `AllowUnsafeBlocks=true`；Vortice **2.4.2**；MIT 开源包元数据 | 仅 Contracts |
+| [samples/Sunny.ClickGui.SampleHost/](../samples/Sunny.ClickGui.SampleHost/) | `net6.0-windows`、`WinExe` | 开源纯框架最小宿主与中性展示模块 / HUD | ClickGui + Contracts |
+| [samples/Sunny.ClickGui.SamplePlugin/](../samples/Sunny.ClickGui.SamplePlugin/) | `net6.0` | 外部插件示例（输出 `SamplePlugin.Hello.dll`，`Private=false`） | 仅 Contracts |
+| [src/Sunny.Modules.BuiltIn/](../src/Sunny.Modules.BuiltIn/) | `net6.0` | **私有内置模块**（不进入公开框架仓） | 仅 Contracts |
+| [src/SunnyToolbox/](../src/SunnyToolbox/) | `net6.0-windows`、`WinExe` | **私有宿主**（`app.manifest` PerMonitorV2、`InvariantGlobalization`） | ClickGui + Modules.BuiltIn |
+| [tests/Sunny.ClickGui.Tests/](../tests/Sunny.ClickGui.Tests/) | `net6.0-windows` | xunit 2.6.6 / Microsoft.NET.Test.Sdk 17.8.0 | Contracts + ClickGui + BuiltIn |
 
 **硬边界**：引擎（Sunny.ClickGui）内不出现任何具体模块名，也不引用任何模块实现。新增能力只有两条合法路径——在 Sunny.Modules.BuiltIn 里加一个 ModuleBase 子类，或交付一个只引用 Contracts 的插件 DLL。想为某个模块写特殊 UI 分支，就是设计走错了。
 
@@ -52,6 +54,8 @@ plugins/*.dll                外部插件卡带，同样只引用 Contracts（�
 
 每帧回调只做一件事：TickAnimations() 推进 ScalarAnim 通道与指数阻尼状态，**返回 false 时该帧直接返回**——不重建背景、不提交 D2D 命令、不 Present。只有动画在跑、指针坐标真的变化、有编辑 caret 或配置变更时才走 PrepareBackdrop + RenderFrame。Windows 会重复投递坐标不变的 WM_MOUSEMOVE／WM_NCHITTEST，`HandlePointerMove` 比较坐标后只有 `pointerMoved` 才 MarkDirty；真实移动引起的悬停淡出是合法重绘。这就是静止时接近 0% CPU／0 idle 帧的来源，比固定帧率限速更彻底。
 
+**实时 HUD 的唯一按需例外**：实现 `IHudWidgetModule.RefreshIntervalMs > 0` 的组件（当前内置 `System Monitor`）在可见状态下由其刷新间隔驱动 `MarkDirty()`：HUD Editor 打开时对所有启用且自刷新的组件生效；GUI 关闭后仅对同时声明 `ShowOnDesktop` 的启用组件生效。`TickLiveHud` 记录上次刷新时刻，不满足间隔时不标脏；组件被禁用、隐藏或不再符合可见条件时删除记录，重新启用时立即请求首帧。普通 ClickGUI 视图不采样；没有动画且无到期刷新时仍不渲染。放弃实时卡或禁用组件即回到零刷新基线。
+
 ---
 
 ## 3. 启动时序
@@ -63,9 +67,11 @@ plugins/*.dll                外部插件卡带，同样只引用 Contracts（�
 | `--render out.png` | 离屏渲染出图后直接退出（不建窗口、不取单实例锁），用于像素回归 |
 | `--size 1400x900` | 离屏尺寸，分隔符支持 `x` / `X` / `,`，下限 `400x300` |
 | `--show` / `-s` | 启动即呼出 GUI |
-| `--demo` | 离屏渲染时填充演示数据 |
+| `--demo` | 仅离屏预览：收起灵动岛 `Config` 弹层并定格，便于与无弹层基线比对；不生成任何演示模块或指标数据 |
+| `--render-hud` | 仅离屏：直接渲染 `HUD Editor` 视图（关闭 GUI 面板），并同步静止标签指示动画 |
+| `--system-monitor` | 仅离屏预览：启用内置 `hud.systemmonitor` 并预热一次采样计数器，配合 `--render-hud` 检查带实时数值的监控卡片；实际应用默认即启用该模块 |
 
-装配顺序：new ModuleRegistry() → RegisterFromAssembly(typeof(AimAssistModule).Assembly)（内置模块）→ LoadPluginsFromDirectory(Path.Combine(AppContext.BaseDirectory, "plugins")) → new ClickGuiHost(registry)。非离屏路径随后取 Mutex(true, @"Local\SunnyToolbox.SingleInstance") 做单实例保护。
+装配顺序：new ModuleRegistry() → RegisterFromAssembly(typeof(SystemMonitorModule).Assembly)（内置模块）→ LoadPluginsFromDirectory(Path.Combine(AppContext.BaseDirectory, "plugins")) → new ClickGuiHost(registry)。非离屏路径随后取 Mutex(true, @"Local\SunnyToolbox.SingleInstance") 做单实例保护。
 
 ### 3.2 宿主启动序列（[src/Sunny.ClickGui/ClickGuiHost.cs](../src/Sunny.ClickGui/ClickGuiHost.cs)）
 
@@ -82,7 +88,7 @@ plugins/*.dll                外部插件卡带，同样只引用 Contracts（�
 11. RunMessageLoop(() => _engine.TickAnimations())。
 12. 运行时 `_window.DisplayChanged += HandleDisplayChanged`：显示拓扑变更会按新物理尺寸调整 swapchain、重新抓桌面背景并无焦点恢复。
 
-ShowOverlay() 的关键顺序是**先抓帧再显示**：CaptureDesktopSnapshot(_window.ScreenLeft, _window.ScreenTop) → _window.ShowOverlay()（SW_SHOWNOACTIVATE）→ _engine.BeginOpen() → 打开 Hook 的 `CaptureKeyboard` 并复位残留死键。否则第一帧拿不到桌面像素，会退化成合成背景。HideOverlay() 走 BeginClose()，退场完成回调先关闭捕获、ResetTextComposition、ConfigStore.Save()，再恢复纯通知穿透或隐藏窗口。
+ShowOverlay() 的关键顺序是**先抓帧再显示**：CaptureDesktopSnapshot(_window.ScreenLeft, _window.ScreenTop) → _window.ShowOverlay()（SW_SHOWNOACTIVATE）→ _engine.BeginOpen() → 打开 Hook 的 `CaptureKeyboard` 并复位残留死键。否则第一帧拿不到桌面像素，会退化成合成背景。HideOverlay() 走 BeginClose()，退场完成回调先关闭捕获、ResetTextComposition、ConfigStore.Save()，若仍有活跃通知或启用桌面驻留的实时 HUD 则以鼠标穿透的被动层继续显示（并标脏保证首帧），否则隐藏窗口。
 
 ---
 
@@ -114,6 +120,8 @@ DrawFrostedSurface(rect, radius, tint, borderColor, grainOpacity, elevated) 是�
 2. **从 _backdropBlurred 取该矩形对应的子区域**贴上去——所以每张卡片模糊的都是它**正下方**那片桌面内容，拖动时底下内容正确位移；
 3. 叠 tint（--panel-bg / --well-bg / --popover-bg 三档）、grain 程序化噪声（Glass Grain + GrainOpacity）、1px Hairline 细边；elevated 决定是否加软投影。
 
+**持久桌面 HUD 的磨砂背景**：`Stats` 统计卡与 Click GUI 卡片共用 `DrawFrostedSurface`（`PopoverBg` 烟熏染色、透明 Hairline、颗粒与柔和阴影），不使用无模糊的平面色块。它复用渲染器缓存的干净桌面抓帧与已算好的模糊位图，和在桌面上保持打开的 Click GUI 使用同一份背景快照。`TickLiveHud` 到期只调用 `MarkDirty()` 重绘卡片内的读数与进度条；不得在定时刷新中隐藏/恢复窗口或重新 BitBlt，否则每轮都会闪烁。桌面抓帧只走正常生命周期：宿主首次准备显示被动层、`DisplayChanged` 等原先就会抓帧的时机；从 GUI 返回桌面保留同一份干净抓帧。读数节奏等于 `Update Interval`（默认 1 秒），禁用监控即停止采样与重绘；未使用 `Stats` 的插件组件仍走各自的通用文本、文本行或卡片分支。
+
 ### 4.4 离屏通道
 
 InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没有桌面可抓时铺合成背景，RenderOffscreenToPng(path, draw) 出图。CLI 的 --render 就是这条路径（ClickGuiHost.RenderOffscreen → SnapOpenForRender 语义 + _engine.Render），保证任何视觉改动都能做像素级对比，不必起窗口。
@@ -128,13 +136,14 @@ InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没
 
 ## 5. 引擎骨架
 
-[src/Sunny.ClickGui/UI/](../src/Sunny.ClickGui/UI/) 下 ClickGuiEngine 是 partial class，按职责切三份：
+[src/Sunny.ClickGui/UI/](../src/Sunny.ClickGui/UI/) 下 ClickGuiEngine 是 partial class，按职责拆成多份（核心三份如下）：
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | [ClickGuiEngine.cs](../src/Sunny.ClickGui/UI/ClickGuiEngine.cs) | 1225 | 状态机：动画通道、布局构建（面板 / 抽屉 / 灵动岛 / 弹层）、默认分类避让与溢出折叠、外观与 Config schema |
 | [ClickGuiEngine.Input.cs](../src/Sunny.ClickGui/UI/ClickGuiEngine.Input.cs) | 1783 | 命中测试与交互：指针（含同坐标 no-op）／滚轮／键盘／字符、拖拽与折叠、滑杆拖拽、下拉与选择器交互、内联编辑、Keybind 录制、原生文件 / 目录对话框与进程枚举 |
 | [ClickGuiEngine.Draw.cs](../src/Sunny.ClickGui/UI/ClickGuiEngine.Draw.cs) | 1839 | 全部绘制：背景、灵动岛、分类面板、模块行、参数控件、Config 弹层、各类浮层、图标与文本；Radio 共用 Toggle ripple |
+| [ClickGuiEngine.SystemHud.cs](../src/Sunny.ClickGui/UI/ClickGuiEngine.SystemHud.cs) | 132 | 实时 HUD 的通用调度与统计卡片：`HasDesktopHud`、按可见性/间隔的 `TickLiveHud`、被动桌面绘制、按 `HudStatRow` 的标签/数值/胶囊进度条；无任何业务模块 ID |
 
 配套：
 
@@ -154,7 +163,7 @@ InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没
 
 ### 6.1 注册表与实例
 
-- [Runtime/ModuleRegistry.cs](../src/Sunny.ClickGui/Runtime/ModuleRegistry.cs)：扫描带 [ClickGuiModule] 的类型并注册；同一 setting 的 OnChangeCallback 会串上 module.OnSettingChanged(context, setting)，同时对外发 SettingChanged 事件；重复 ID 抛 InvalidOperationException；分类顺序 PreferredCategoryOrder = { Combat, Movement, Render, Other, HUD, World }，World 默认折叠（Collapsed = true、CollapseProgress = 0）。
+- [Runtime/ModuleRegistry.cs](../src/Sunny.ClickGui/Runtime/ModuleRegistry.cs)：扫描带 [ClickGuiModule] 的类型并注册；同一 setting 的 OnChangeCallback 会串上 module.OnSettingChanged(context, setting)，同时对外发 SettingChanged 事件；重复 ID 抛 InvalidOperationException；分类顺序 PreferredCategoryOrder 保留为 { Combat, Movement, Render, Other, HUD, World } 以兼容外部插件分类，World 默认折叠。这个排序表是框架通用 UI 语义，**不代表内置模块仍包含这些分类**；私有内置只注册系统监控与内存清理。
 - [Runtime/ModuleInstance.cs](../src/Sunny.ClickGui/Runtime/ModuleInstance.cs)：Enabled / Expanded / Keybind 逻辑态 + UI 动画态（WellProgress、RippleProgress、TriggerProgress、HoverProgress、RippleOriginX/Y）。Toggle(context, originX, originY) 对 ModuleKind.Trigger 只触发 OnTrigger 并起 620ms 动画，Enabled 恒 false，也不计入激活数；被标记 Disabled 的模块拒绝一切状态变更。**Radio** 与 Toggle 共用状态、生命周期和波前反色，但同一分类的 Radio 共享 `RadioGroup`，启用一个会先禁用已启用的兄弟（再点可取消）。`Expanded` setter 对 Radio 恒为 false；`GetEnabledModuleNames` 跳过 Radio，因此单选不计入全局激活数，而 `IsModuleEnabled(id)` 仍可查当前选中项。混合在分类里的 Toggle／Trigger 不参与互斥。
 - CategoryState：X / Y / ZOrder / Collapsed / CollapseProgress / ScrollOffset / Modules，拖拽与折叠直接改它，再由 ConfigStore 落盘。
 
@@ -190,17 +199,14 @@ InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没
   "Appearance": { "StyleHex": "#EAECEF", "StyleAlpha": 1.0, "UiScale": 1.2,
                   "PanelBlur": 34.0, "GlassGrain": true, "GrainOpacity": 0.04,
                   "GuiKeybind": "RShift", "ColorFormat": "HEX" },
-  "Categories": { "Render": { "X": 420, "Y": 79, "Collapsed": false } },
+  "Categories": { "HUD": { "X": 24, "Y": 79, "Collapsed": false } },
   "Modules": {
-    "render.chams": {
-      "On": true, "Expanded": true, "Keybind": "",
-      "Params": {
-        "palette": { "Expanded": true, "Params": { "tint": { "Hex": "#8FA8FF", "Alpha": 0.85 } } },
-        "grad": { "Angle": 90, "Stops": [ { "Pos": 0, "Hex": "#8FA8FF", "Alpha": 1.0 } ] }
-      }
+    "hud.systemmonitor": {
+      "On": true, "Expanded": false, "Keybind": "",
+      "Params": { "cpu": true, "gpu": true, "memory": true, "memamount": true, "interval": "1 s" }
     }
   },
-  "HudWidgets": { "hud.watermark": { "X": 18.0, "Y": 18.0, "Enabled": true } }
+  "HudWidgets": { "hud.systemmonitor": { "X": 16.0, "Y": 54.0, "Enabled": true } }
 }
 ```
 
@@ -218,8 +224,8 @@ InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没
 1. 目录：Path.Combine(AppContext.BaseDirectory, "plugins")——随 exe 走，调试与发布布局各自独立。
 2. 每个 *.dll 用**可回收** AssemblyLoadContext + AssemblyDependencyResolver 装载；单文件失败只记日志，不影响其他插件，也不影响内置模块。
 3. Sunny.ClickGui.Contracts 由宿主提供实例（命中已加载程序集就不再重复加载）。这是硬约束：若插件自带一份 Contracts，ModuleBase 在两边就是不同城市的不同类型，所有 is / as 判断全假，模块表现为「加载了但界面里没有」。
-4. 跳过以 Sunny.ClickGui 开头的 dll，防止把宿主自己当插件再加载一遍。
-5. 插件工程要求 net6.0，引用 Contracts 时设 <Private>false</Private>（不复制 Contracts.dll 到自己的输出）；产物 dll 丢进 plugins/ 即生效。
+4. 跳过以 `Sunny.ClickGui` 开头的 dll，防止把宿主自己当插件再加载一遍——因此外部插件输出程序集名**禁止**以 `Sunny.ClickGui` 开头（参考 `samples/Sunny.ClickGui.SamplePlugin/` 输出 `SamplePlugin.Hello.dll`）。
+5. 插件工程要求 `net6.0`，引用 Contracts 时设 `<Private>false</Private>` 与 `<ExcludeAssets>runtime</ExcludeAssets>`（不复制 Contracts.dll 到自己的输出）；产物 dll 丢进 `plugins/` 即生效。
 
 ---
 
@@ -236,18 +242,18 @@ dotnet test D:\Repositories\sunny\Sunny.sln -c Release --no-build
 .\src\SunnyToolbox\bin\Release\net6.0-windows\SunnyToolbox.exe --render out.png --size 1400x900 --demo
 ```
 
-目前 87 项 xUnit 测试。 [FrameworkRuntimeTests.cs](../tests/Sunny.ClickGui.Tests/FrameworkRuntimeTests.cs) 是原有契约／回归的一部分（如 Trigger、ConfigStore 轮转、插件加载、热键名），另有通知、HUD、Profile 等既有测试与新增的回归文件。测试守的是**契约**而不是像素：
+目前 96 项 xUnit 测试。 [FrameworkRuntimeTests.cs](../tests/Sunny.ClickGui.Tests/FrameworkRuntimeTests.cs) 是原有契约／回归的一部分（如 Trigger、ConfigStore 轮转、插件加载、热键名），另有通知、HUD、Profile 等既有测试与新增的回归文件。测试守的是**契约**而不是像素：
 
 1. ConditionalDependencies_AndGroupVisibility_EvaluateDynamically —— VisibleWhen 链路、Group 全隐自动隐藏、VisibleChildCount。
 2. TriggerModule_FiresWithoutStayingEnabled —— Trigger 触发后 Enabled == false 且只调一次 OnTrigger。
 3. ConfigStore_RoundTripsAllParamTypesAndAppearance —— 全参数类型 + 外观往返。
 4. AssemblyDiscovery_FindsDecoratedModulesAutomatically —— 反射发现。
 5. HotkeyManager_FormatsStandardKeys —— 热键名格式化。
-6. PluginDirectoryLoader_DiscoversExternalAssemblyWithoutCoupling —— 拷一份 BuiltIn.dll 当插件、混入一个坏 dll，断言 loaded >= 20 且坏文件被隔离。
+6. PluginDirectoryLoader_DiscoversExternalAssemblyWithoutCoupling —— 拷一份 BuiltIn.dll 当插件、混入一个坏 dll，断言仅加载 3 个真实功能模块且坏文件被隔离。
 
-新增的持久化、单选、布局与拓扑回归在 [ConfigStoreMigrationTests.cs](../tests/Sunny.ClickGui.Tests/ConfigStoreMigrationTests.cs)（迁移、备份、容错）、[RadioModuleTests.cs](../tests/Sunny.ClickGui.Tests/RadioModuleTests.cs)（互斥／取消／默认选中／持久化隐式切换／Profile 波前）、[DefaultPanelLayoutTests.cs](../tests/Sunny.ClickGui.Tests/DefaultPanelLayoutTests.cs)（额外分类避让／溢出折叠／不重叠）与 [DisplayTopologyTests.cs](../tests/Sunny.ClickGui.Tests/DisplayTopologyTests.cs)（混合 DPI 物理并集、负坐标、本机 Capture）。
+新增的持久化、单选、布局与拓扑回归在 [ConfigStoreMigrationTests.cs](../tests/Sunny.ClickGui.Tests/ConfigStoreMigrationTests.cs)（迁移、备份、容错）、[RadioModuleTests.cs](../tests/Sunny.ClickGui.Tests/RadioModuleTests.cs)（互斥／取消／默认选中／持久化隐式切换／Profile 波前）、[DefaultPanelLayoutTests.cs](../tests/Sunny.ClickGui.Tests/DefaultPanelLayoutTests.cs)（额外分类避让／溢出折叠／不重叠）与 [DisplayTopologyTests.cs](../tests/Sunny.ClickGui.Tests/DisplayTopologyTests.cs)（混合 DPI 物理并集、负坐标、本机 Capture）。实时系统监控见 [SystemMonitorTests.cs](../tests/Sunny.ClickGui.Tests/SystemMonitorTests.cs)：CPU 差值计算、GPU 引擎键归一与最忙引擎汇总、格式化/预热/不可用/无指标状态、默认启用与带空格标签、仅一个动态组件、刷新间隔/禁用/重启用调度，以及 Windows 实机采样小子集。
 
-无焦点输入、死键与性能需要真实桌面：见 [tools/README.md](../tools/README.md) 的 `perf-baseline.ps1`、`compare-perf.ps1` 与 [docs/baselines/perf-baseline.json](baselines/perf-baseline.json)。基线 schema 3 写硬件／驱动／电源策略／machineTag、可执行文件 SHA256 与 gitHead；同机同 exe 且捕获有效才做容差回归筛查（`-FailOnRegression` 下回归 exit 1，无判定资格 exit 2），跨机／换构建仅 context-only。`SUNNY_PERF_LOG` 不设时没有遥测开销。脚本会在 idle 意外有帧时诊断真实光标轨迹，静默桌面才可作基线。`--render` 仍是无窗口的视觉验收入口；prototype-gemini/ 侧走浏览器实测（0 console errors，无卡片重叠、无弹层裁切），改 CSS/JS 要递增 styles.css?v=N / app.js?v=N。
+无焦点输入、死键与性能需要真实桌面：见 [tools/README.md](../tools/README.md) 的 `perf-baseline.ps1`、`compare-perf.ps1` 与 [docs/baselines/perf-baseline.json](baselines/perf-baseline.json)。基线 schema 3 写硬件／驱动／电源策略／machineTag、可执行文件 SHA256 与 gitHead；同机同 exe 且捕获有效才做容差回归筛查（`-FailOnRegression` 下回归 exit 1，无判定资格 exit 2），跨机／换构建仅 context-only。`SUNNY_PERF_LOG` 不设时没有遥测开销。脚本会在 idle 意外有帧时诊断真实光标轨迹，静默桌面才可作基线。**新增 System Monitor 后**：默认启用且 `ShowOnDesktop=true`，关掉 GUI 后被动窗口为实时 HUD 常驻并每 1 秒（可调）请求一帧，这是产品行为而非空转回归；测零帧基线应先在 HUD Editor 禁用 System Monitor 再关闭 GUI。`--render` 仍是无窗口的视觉验收入口；prototype-gemini/ 侧走浏览器实测（0 console errors，无卡片重叠、无弹层裁切），改 CSS/JS 要递增 styles.css?v=N / app.js?v=N。
 
 ---
 
@@ -273,7 +279,7 @@ dotnet test D:\Repositories\sunny\Sunny.sln -c Release --no-build
 2. **弹层双份状态**：关闭时立即清逻辑目标（恢复点击穿透），渲染对象留到退场动画播完；每帧用 FindLiveAnchorRect 重取锚点，拖动卡片时弹层跟随。
 3. **弹层生命周期跟随容器**：收起参数抽屉 / 折叠分类 / 隐藏 GUI，必须同步关闭归属弹层，避免下次呼出残留。
 4. **首帧不抽搐**：打开 GUI 前 SnapAllAnimationsToCurrentState，离屏渲染前 SnapOpenForRender，任何动画通道都不允许从 0 冷启动。
-5. **按需重绘**：没有动画就没有帧，禁止用固定帧率循环刷。
+5. **按需重绘**：没有动画就没有帧，禁止用固定帧率循环刷；唯一例外是可见的实时 HUD 按其声明的刷新间隔标脏，隐藏/禁用时不得继续请求帧。
 6. **离屏通道常驻**：--render 是视觉重构的验收手段，不允许因为改动某个绘制路径而失效。
 7. **解耦不变式**：引擎不出现具体模块名；模块不引用 UI / 平台层。
 
@@ -282,6 +288,8 @@ dotnet test D:\Repositories\sunny\Sunny.sln -c Release --no-build
 ## 12. 历史与开放项
 
 - 初版实现是 **.NET 6 + WPF 全自绘单画布**（GuiSurface.OnRender 闭环布局 / 命中 / 绘制 / 动画、AllowsTransparency 透明窗口、BlurEffect 预烘阴影）。该实现已被本节所述原生管线整体替换，源码不在当前仓库，仅 [README-implementation.md](../README-implementation.md) 保留实测数据与踩坑记录。
+- **2026-12-21 去占位清理**：删除私有内置的 5 个占位玩法源码文件（全部为空壳模块）与 6 个伪造 HUD 组件（含硬编码 CPU/FPS/坐标/内存数据），移除只服务于假水印的 `BrandTitle`／`SetBrandTitle` 契约通道；保留并默认启用真实采样的 `System Monitor` 与真实清理进程内存的 `Memory Reducer`／`Memory Clean`。通用 HUD 文本行、卡片、统计行等能力仍向外部插件开放。
+- **2026-12-21 新增实时系统监控**：`Contracts` 扩展通用 `HudStatRow` 行、`RefreshIntervalMs` 与 `ShowOnDesktop` 默认接口成员；内置 `Sunny.Modules.BuiltIn/Hud/SystemMetricsSampler.cs` 用 `GetSystemTimes` 差值、PDH `\GPU Engine(*)\Utilization Percentage` 与 `GlobalMemoryStatusEx` 读取真实数据；热点只在显示时按间隔采样并在同一帧布局/绘制间合并。桌面驻留与 HUD Editor 共用原生磨砂统计卡，复用干净桌面抓帧与缓存的模糊层，定时刷新只重绘读数、不重抓背景，见 §4.3。
 - **已关闭的旧缺口（2026-12-20）**：无焦点覆盖（真实前台窗口句柄不变、搜索与 Esc 逐层、死键组合及跨开关状态复位）、ConfigStore v5→v6 迁移／坏文件备份、Radio 单选、Toast／键位冲突通知、重复同坐标指针消息导致的空闲重绘均已修复并验证。工具从 59 个脚本收敛到 [tools/README.md](../tools/README.md) 列出的 6 个入口；在真实桌面上捕获到基线之外偶发 idle 帧时，临时 trace 确认是真实指针逐像素移动后的合法悬停重绘，不是定时器泄漏或同坐标消息回归。
 - 当前**开放项／边界**：
   - **独占全屏（Exclusive Fullscreen）游戏无法覆盖**：桌面合成层对独占全屏无效，属方案边界；窗口化／无边框全屏不等同于此路径。

@@ -30,7 +30,6 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
 public sealed class ModuleContext : IModuleContext
 {
     private readonly ModuleRegistry _registry;
-    public string BrandTitle { get; private set; } = "sunny";
     public NotificationSettings NotificationSettings { get; private set; } = new();
     public AppearanceSettings AppearanceSettings => new(
         _registry.Appearance.StyleColor,
@@ -38,7 +37,6 @@ public sealed class ModuleContext : IModuleContext
         _registry.Appearance.PanelBlur,
         _registry.Appearance.GlassGrain,
         _registry.Appearance.GrainOpacity);
-    public event Action<string>? BrandTitleChanged;
     public event Action<NotificationSettings>? NotificationSettingsChanged;
     public event Action<AppearanceSettings>? AppearanceSettingsChanged;
     public event Action? ToggleClickGuiRequested;
@@ -47,14 +45,6 @@ public sealed class ModuleContext : IModuleContext
     internal ModuleContext(ModuleRegistry registry) => _registry = registry;
 
     public void Log(string message) => GuiLog.Write($"[module] {message}");
-
-    public void SetBrandTitle(string title)
-    {
-        string next = string.IsNullOrWhiteSpace(title) ? "sunny" : title.Trim();
-        if (string.Equals(BrandTitle, next, StringComparison.Ordinal)) return;
-        BrandTitle = next;
-        BrandTitleChanged?.Invoke(BrandTitle);
-    }
 
     public bool IsModuleEnabled(string moduleId)
         => _registry.FindModule(moduleId)?.Enabled ?? false;

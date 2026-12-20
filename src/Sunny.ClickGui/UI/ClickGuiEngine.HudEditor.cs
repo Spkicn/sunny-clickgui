@@ -36,12 +36,19 @@ public sealed partial class ClickGuiEngine
 
     public bool IsHudEditorActive => _activeView == 1;
 
-    public void SetActiveView(int view)
+    public void SetActiveView(int view, bool animate = true)
     {
         int next = view == 1 ? 1 : 0;
         if (_activeView == next) return;
         _activeView = next;
-        _tabIndicatorAnim.AnimateTo(next, 240, CubicBezier.EaseOut, _clock.ElapsedMilliseconds);
+        if (animate)
+        {
+            _tabIndicatorAnim.AnimateTo(next, 240, CubicBezier.EaseOut, _clock.ElapsedMilliseconds);
+        }
+        else
+        {
+            _tabIndicatorAnim.Snap(next);
+        }
         CloseOverlay();
         CloseConfigPopover();
         _searchFocused = false;
@@ -73,7 +80,8 @@ public sealed partial class ClickGuiEngine
         float totalW = padX * 2f + wBtnW + sepW + sBtnW + gap + rBtnW;
 
         float left = MathF.Round((viewportW - totalW) * 0.5f);
-        float top = MathF.Round(anchorB - _tokens.Rem(3.625) - dockH);
+        // Anchor just above the work-area bottom, matching the Click GUI search bar inset.
+        float top = MathF.Round(anchorB - _tokens.Rem(1.125) - dockH);
         float btnY = MathF.Round(top + (dockH - btnH) * 0.5f);
 
         _hudDockBounds = new RectangleF(left, top, MathF.Round(totalW), dockH);
@@ -90,7 +98,13 @@ public sealed partial class ClickGuiEngine
         var snap = w.HudModule.GetHudSnapshot(_registry.Context);
         float width = (float)w.Width;
         float height = (float)w.Height;
-        if (snap.Lines != null && snap.Lines.Count > 0)
+        if (snap.Stats != null && snap.Stats.Count > 0)
+        {
+            // Live metric cards scale with the UI typography, unlike fixed-pixel text widgets.
+            width = MathF.Max(_tokens.Rem(14.0), (float)w.Width);
+            height = GetHudStatsHeight(snap.Stats.Count);
+        }
+        else if (snap.Lines != null && snap.Lines.Count > 0)
         {
             float lineH = MathF.Round(_tokens.Rem(1.15));
             height = Math.Max(lineH, snap.Lines.Count * lineH + _tokens.Rem(0.25));
@@ -129,22 +143,7 @@ public sealed partial class ClickGuiEngine
         dc.DrawLine(new Vector2(cx - 7f, cy), new Vector2(cx + 7f, cy), crossBrush, 1f);
         dc.DrawLine(new Vector2(cx, cy - 7f), new Vector2(cx, cy + 7f), crossBrush, 1f);
 
-        // 3. Subtle 9-slot bottom hotbar safe-zone reference
-        float anchorB = _notiAnchorBottom > 0 ? Math.Min(_notiAnchorBottom, vh) : vh;
-        float slotSz = MathF.Round(_tokens.Rem(1.85));
-        float slotGap = 2f;
-        float hbW = slotSz * 9f + slotGap * 8f + 8f;
-        float hbH = slotSz + 8f;
-        var hbRect = new RectangleF(MathF.Round((vw - hbW) * 0.5f), MathF.Round(anchorB - hbH - _tokens.Rem(0.75)), hbW, hbH);
-        dc.FillRoundedRectangle(new RoundedRectangle(hbRect, 4f, 4f), host.Brush(ThemeTokens.Rgba(255, 255, 255, 0.03f)));
-        var slotBrush = host.Brush(ThemeTokens.Rgba(255, 255, 255, 0.045f));
-        for (int i = 0; i < 9; i++)
-        {
-            var sr = new RectangleF(hbRect.X + 4f + i * (slotSz + slotGap), hbRect.Y + 4f, slotSz, slotSz);
-            dc.DrawRectangle(sr, slotBrush, 1f);
-        }
-
-        // 4. Magnetic alignment guides while dragging
+        // 3. Magnetic alignment guides while dragging
         if (_hudGuideV.HasValue)
         {
             float gx = MathF.Round(_hudGuideV.Value) + 0.5f;
@@ -156,7 +155,7 @@ public sealed partial class ClickGuiEngine
             dc.DrawLine(new Vector2(0, gy), new Vector2(vw, gy), host.Brush(_tokens.AccentSoft(0.55f)), 1f);
         }
 
-        // 5. WYSIWYG Enabled HUD Widgets (zero wrapper background; sharp 1px dashed outline ONLY when selected/dragging)
+        // 4. WYSIWYG Enabled HUD Widgets (zero wrapper background; sharp 1px dashed outline ONLY when selected/dragging)
         foreach (var w in _registry.HudWidgets)
         {
             if (!w.Enabled) continue;
@@ -165,7 +164,7 @@ public sealed partial class ClickGuiEngine
             DrawHudWidget(host, w, rect, vw, isSelected);
         }
 
-        // 6. Compact 3-button bottom dock (fades to 0.14 while dragging)
+        // 5. Compact 3-button bottom dock (fades to 0.14 while dragging)
         bool dragging = _hudDragWidget != null;
         if (dragging)
         {
@@ -220,7 +219,11 @@ public sealed partial class ClickGuiEngine
         var snap = w.HudModule.GetHudSnapshot(_registry.Context);
         float grain = (float)_registry.Appearance.EffectiveGrainOpacity;
 
-        if (snap.HasCardSurface)
+        if (snap.Stats != null && snap.Stats.Count > 0)
+        {
+            DrawHudStatsCard(host, rect, snap);
+        }
+        else if (snap.HasCardSurface)
         {
             // Target HUD-style card widget
             host.DrawFrostedSurface(rect, _tokens.Rem(0.375), ThemeTokens.Rgba(20, 22, 28, 0.44f), _tokens.Hairline, grain, elevated: false);
@@ -271,16 +274,15 @@ public sealed partial class ClickGuiEngine
         }
         else
         {
-            // Watermark / Coords / BPS / Ping pure borderless text
+            // Borderless primary + secondary text
             var padR = new RectangleF(rect.X + _tokens.Rem(0.35), rect.Y, Math.Max(20f, rect.Width - _tokens.Rem(0.7)), rect.Height);
-            bool isBrand = string.Equals(w.Id, "hud.watermark", StringComparison.OrdinalIgnoreCase);
-            float primW = MeasureTextWidth(host, snap.PrimaryText, isBrand ? SansFont : MonoFont, _tokens.Rem(isBrand ? 0.78 : 0.59), FontWeight.SemiBold);
+            float primW = MeasureTextWidth(host, snap.PrimaryText, MonoFont, _tokens.Rem(0.59), FontWeight.SemiBold);
             var primR = new RectangleF(padR.X, padR.Y, primW + 4f, padR.Height);
-            DrawText(host, snap.PrimaryText, isBrand ? SansFont : MonoFont, _tokens.Rem(isBrand ? 0.78 : 0.59), FontWeight.SemiBold, isBrand ? _tokens.Accent : _tokens.TextMuted, primR, TextAlignment.Leading);
+            DrawText(host, snap.PrimaryText, MonoFont, _tokens.Rem(0.59), FontWeight.SemiBold, _tokens.TextMuted, primR, TextAlignment.Leading);
             if (!string.IsNullOrEmpty(snap.SecondaryText))
             {
                 var secR = new RectangleF(primR.Right + _tokens.Rem(0.35), padR.Y, Math.Max(10f, padR.Right - primR.Right - _tokens.Rem(0.35)), padR.Height);
-                DrawText(host, snap.SecondaryText, MonoFont, _tokens.Rem(0.64), FontWeight.Normal, isBrand ? _tokens.TextSecondary : _tokens.TextPrimary, secR, TextAlignment.Leading);
+                DrawText(host, snap.SecondaryText, MonoFont, _tokens.Rem(0.64), FontWeight.Normal, _tokens.TextPrimary, secR, TextAlignment.Leading);
             }
         }
 

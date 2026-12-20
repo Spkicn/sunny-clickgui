@@ -22,7 +22,14 @@ public sealed record HudRenderSnapshot(
     double? BarProgress = null,
     string? AvatarBadge = null,
     bool HasCardSurface = false,
-    bool MirrorAlignmentOnLeft = false);
+    bool MirrorAlignmentOnLeft = false,
+    IReadOnlyList<HudStatRow>? Stats = null);
+
+/// <summary>
+/// One label / value measurement in a HUD statistics card.
+/// Progress is a normalized meter value in the range 0..1; null omits the meter.
+/// </summary>
+public sealed record HudStatRow(string Label, string Value, double? Progress = null);
 
 /// <summary>
 /// Implemented by any built-in or external plugin module that renders a draggable HUD widget.
@@ -32,6 +39,19 @@ public interface IHudWidgetModule : IClickGuiModule
 {
     HudWidgetLayout DefaultHudLayout { get; }
     HudRenderSnapshot GetHudSnapshot(IModuleContext context);
+
+    /// <summary>
+    /// Minimum interval between live snapshot refreshes, in milliseconds. Zero (the default)
+    /// keeps the widget static; live widgets request a repaint only while visible.
+    /// </summary>
+    int RefreshIntervalMs => 0;
+
+    /// <summary>
+    /// When true the widget stays on screen as a click-through overlay after ClickGUI closes.
+    /// Desktop widgets should render with opaque text and plain translucent fills rather than
+    /// backdrop blur, because the desktop snapshot is not live.
+    /// </summary>
+    bool ShowOnDesktop => false;
 }
 
 /// <summary>
@@ -41,4 +61,6 @@ public abstract class HudModuleBase : ModuleBase, IHudWidgetModule
 {
     public abstract HudWidgetLayout DefaultHudLayout { get; }
     public abstract HudRenderSnapshot GetHudSnapshot(IModuleContext context);
+    public virtual int RefreshIntervalMs => 0;
+    public virtual bool ShowOnDesktop => false;
 }

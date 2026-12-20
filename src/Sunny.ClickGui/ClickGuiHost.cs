@@ -125,12 +125,14 @@ public sealed class ClickGuiHost : IDisposable
                 _engine.HandleGlobalHotkey(gk);
             }
 
-            // If ClickGUI is closed but a notification just fired (e.g. via global hotkey),
-            // wake the overlay in non-activating click-through HUD mode.
-            if (!_engine.IsOpen && !_engine.IsClosing && _engine.HasActiveNotifications && !_window.IsVisible)
+            // If ClickGUI is closed, wake the non-activating click-through overlay for a
+            // notification, or keep it alive for an opted-in desktop HUD widget.
+            bool hasPassiveContent = _engine.HasActiveNotifications || _engine.HasDesktopHud;
+            if (!_engine.IsOpen && !_engine.IsClosing && hasPassiveContent && !_window.IsVisible)
             {
                 _renderer.CaptureDesktopSnapshot(_window.ScreenLeft, _window.ScreenTop);
                 _window.ShowPassiveOverlay();
+                _engine.MarkDirty();
             }
 
             if (!_window.IsVisible) return false;
@@ -146,9 +148,8 @@ public sealed class ClickGuiHost : IDisposable
                 _perf?.Frame(perfFrameStart, perfFrameWasClosing);
             }
 
-            // Once all passive notifications have finished and the final transparent frame has been presented,
-            // hide the window cleanly to stay at 0% idle CPU.
-            if (_window.IsPassiveMode && !_engine.IsOpen && !_engine.IsClosing && !_engine.HasActiveNotifications)
+            // Never keep a transparent click-through window around with nothing to show.
+            if (_window.IsPassiveMode && !_engine.IsOpen && !_engine.IsClosing && !_engine.HasActiveNotifications && !_engine.HasDesktopHud)
             {
                 if (!needsFrame)
                 {
@@ -180,13 +181,19 @@ public sealed class ClickGuiHost : IDisposable
         double? fadeOverride = null,
         TransitionKind kind = TransitionKind.SplitTether,
         double animElapsedMs = -1.0,
-        bool animOpen = true)
+        bool animOpen = true,
+        bool hudEditor = false)
     {
         using var renderer = new D2DRenderHost();
         renderer.InitializeOffscreen(width, height);
         _engine.ComputeDefaultPanelPositions(width, height);
         _engine.SnapOpenForRender(demo, fadeOverride);
         _engine.RebuildLayout(width, height);
+        if (hudEditor)
+        {
+            _engine.SetActiveView(1, animate: false);
+            _engine.RebuildLayout(width, height);
+        }
         if (kind != TransitionKind.Classic)
         {
             // A negative time means the caller did not ask for a mid-transition sample: land on the
@@ -228,9 +235,12 @@ public sealed class ClickGuiHost : IDisposable
             if (_hotkeys != null) _hotkeys.CaptureKeyboard = false;
             HotkeyManager.ResetTextComposition();
             ConfigStore.Save(Registry);
-            if (_engine.HasActiveNotifications)
+            if (_engine.HasActiveNotifications || _engine.HasDesktopHud)
             {
+                // Keep the resident clean backdrop: no hide/capture/show cycle when returning to
+                // the desktop HUD, so the transition and later metric repaints stay flicker-free.
                 _window.ShowPassiveOverlay();
+                _engine.MarkDirty();
             }
             else
             {

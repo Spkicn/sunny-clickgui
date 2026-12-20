@@ -153,18 +153,13 @@ public sealed class SampleWatermarkHud : HudModuleBase
 
     protected override void DefineSchema(ModuleSchemaBuilder s)
     {
-        _title = s.Text("title", "Brand Title", "sunny", "Brand title…");
+        _title = s.Text("title", "Widget Title", "Sample HUD", "Widget title…");
         s.Enum("style", "Chip Style", new[] { "Minimal", "Frosted", "Accent" }, 0);
         s.Bool("show_ver", "Show Version", true);
     }
 
-    public override void OnSettingChanged(IModuleContext context, ISettingRef setting)
-    {
-        if (setting == _title) context.SetBrandTitle(_title.Value);
-    }
-
     public override HudRenderSnapshot GetHudSnapshot(IModuleContext context)
-        => new($"✦ {context.BrandTitle}", "ClickGUI");
+        => new(_title.Value, "ClickGUI");
 }
 
 [ClickGuiModule("sample.hud.active", "Active Modules", Category = "HUD", DefaultEnabled = true, Order = 2)]
