@@ -24,7 +24,7 @@
 git clone https://github.com/Spkicn/sunny-clickgui.git
 cd sunny-clickgui
 dotnet build Sunny.ClickGui.Framework.sln -c Release
-.\samples\Sunny.ClickGui.SampleHost\bin\Release\net6.0-windows\Sunny.ClickGui.SampleHost.exe --show
+.\samples\Sunny.ClickGui.SampleHost\bin\Release\net6.0-windows10.0.19041.0\Sunny.ClickGui.SampleHost.exe --show
 ```
 
 `Right Shift` 呼出/收起 · 左键切换/触发 · 右键展开参数 · `Esc` 关闭。

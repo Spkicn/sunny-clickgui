@@ -24,7 +24,7 @@ Requires Windows 10/11 (x64) and [.NET 6 SDK](https://dotnet.microsoft.com/downl
 git clone https://github.com/Spkicn/sunny-clickgui.git
 cd sunny-clickgui
 dotnet build Sunny.ClickGui.Framework.sln -c Release
-.\samples\Sunny.ClickGui.SampleHost\bin\Release\net6.0-windows\Sunny.ClickGui.SampleHost.exe --show
+.\samples\Sunny.ClickGui.SampleHost\bin\Release\net6.0-windows10.0.19041.0\Sunny.ClickGui.SampleHost.exe --show
 ```
 
 `Right Shift` toggles the overlay · `Left-click` toggles/triggers · `Right-click` opens settings · `Esc` closes.

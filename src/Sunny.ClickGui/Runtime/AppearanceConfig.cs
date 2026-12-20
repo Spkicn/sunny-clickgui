@@ -7,7 +7,7 @@ public sealed class AppearanceConfig
     public const string DefaultStyleHex = "#EAECEF";
     public const double DefaultStyleAlpha = 1.0;
     public const double DefaultUiScale = 1.20;
-    public const double DefaultPanelBlur = 34.0;
+    public const double DefaultPanelBlur = 30.0;
     public const bool DefaultGlassGrain = true;
     public const double DefaultGrainOpacity = 0.04;
     public const string DefaultGuiKeybind = "RShift";

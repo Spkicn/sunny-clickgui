@@ -93,6 +93,37 @@ public sealed class OverlayWindow : IDisposable
         {
             throw new InvalidOperationException($"CreateWindowExW failed: {Marshal.GetLastWin32Error()}");
         }
+
+        // Required on Win32 HWNDs for Windows.UI.Composition HostBackdropBrush to receive live desktop pixels.
+        EnableHostBackdrop(_hwnd);
+    }
+
+    private static void EnableHostBackdrop(IntPtr hwnd)
+    {
+        var accent = new ACCENT_POLICY
+        {
+            AccentState = 5, // ACCENT_ENABLE_HOSTBACKDROP
+            AccentFlags = 0,
+            GradientColor = 0,
+            AnimationId = 0
+        };
+        int size = Marshal.SizeOf<ACCENT_POLICY>();
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(accent, ptr, false);
+            var data = new WINDOWCOMPOSITIONATTRIBDATA
+            {
+                Attribute = 19, // WCA_ACCENT_POLICY
+                Data = ptr,
+                SizeOfData = size
+            };
+            SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
     }
 
     /// <summary>
@@ -407,6 +438,26 @@ public sealed class OverlayWindow : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ACCENT_POLICY
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public uint GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWCOMPOSITIONATTRIBDATA
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateWindowExW(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle, int x, int y, int nWidth, int nHeight, IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hWnd);

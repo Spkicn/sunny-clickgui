@@ -80,7 +80,7 @@ public sealed class ModuleContext : IModuleContext
         if (settings == null) return;
         _registry.Appearance.StyleColor = settings.StyleColor;
         _registry.Appearance.UiScale = Math.Clamp(settings.UiScale, 0.90, 1.50);
-        _registry.Appearance.PanelBlur = Math.Clamp(settings.PanelBlur, 12.0, 56.0);
+        _registry.Appearance.PanelBlur = Math.Clamp(settings.PanelBlur, 0.0, 48.0);
         _registry.Appearance.GlassGrain = settings.GlassGrain;
         _registry.Appearance.GrainOpacity = Math.Clamp(settings.GrainOpacity, 0.01, 0.12);
         AppearanceSettingsChanged?.Invoke(AppearanceSettings);

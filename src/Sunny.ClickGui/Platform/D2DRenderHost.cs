@@ -31,6 +31,9 @@ public sealed class D2DRenderHost : IDisposable
     private IDCompositionDevice? _dcompDevice;
     private IDCompositionTarget? _dcompTarget;
     private IDCompositionVisual? _dcompVisual;
+    private LiveBackdropCompositor? _liveBackdrop;
+    private readonly Stack<float> _backdropOpacityStack = new();
+    private float _currentBackdropOpacity = 1f;
 
     private ID2D1Factory1? _d2dFactory;
     private ID2D1Device? _d2dDevice;
@@ -50,6 +53,7 @@ public sealed class D2DRenderHost : IDisposable
 
     public int Width { get; private set; }
     public int Height { get; private set; }
+    public bool UsesLiveBackdrop => _liveBackdrop != null;
     public ID2D1DeviceContext Context => _dc ?? throw new InvalidOperationException("D2DRenderHost not initialized.");
     public ID2D1Factory1 Factory => _d2dFactory ?? throw new InvalidOperationException("D2DRenderHost not initialized.");
     public IDWriteFactory DirectWrite => _dwrite ?? throw new InvalidOperationException("D2DRenderHost not initialized.");
@@ -80,12 +84,16 @@ public sealed class D2DRenderHost : IDisposable
         };
 
         _swapChain = dxgiFactory.CreateSwapChainForComposition(_d3dDevice, swapDesc);
-        _dcompDevice = DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgiDevice);
-        _dcompDevice.CreateTargetForHwnd(hwnd, true, out _dcompTarget);
-        _dcompVisual = _dcompDevice.CreateVisual();
-        _dcompVisual.SetContent(_swapChain);
-        _dcompTarget!.SetRoot(_dcompVisual);
-        _dcompDevice.Commit();
+        _liveBackdrop = LiveBackdropCompositor.TryCreate(hwnd, _swapChain, Width, Height);
+        if (_liveBackdrop == null)
+        {
+            _dcompDevice = DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgiDevice);
+            _dcompDevice.CreateTargetForHwnd(hwnd, true, out _dcompTarget);
+            _dcompVisual = _dcompDevice.CreateVisual();
+            _dcompVisual.SetContent(_swapChain);
+            _dcompTarget!.SetRoot(_dcompVisual);
+            _dcompDevice.Commit();
+        }
 
         CreateGrainBrush();
     }
@@ -158,7 +166,8 @@ public sealed class D2DRenderHost : IDisposable
 
     public void CaptureDesktopSnapshot(int screenLeft, int screenTop)
     {
-        if (_dc == null || Width <= 0 || Height <= 0) return;
+        // Live DWM HostBackdropBrush composites real-time desktop pixels directly on the GPU.
+        if (_liveBackdrop != null || _dc == null || Width <= 0 || Height <= 0) return;
 
         // Capture underlying desktop pixels via GDI BitBlt into a BGRA buffer for real backdrop blur
         try
@@ -217,6 +226,11 @@ public sealed class D2DRenderHost : IDisposable
 
     public void EnsureBlurredBackdrop(double blurRadiusPx, bool renderSyntheticIfNoCapture)
     {
+        if (_liveBackdrop != null)
+        {
+            _liveBackdrop.UpdatePanelBlur(blurRadiusPx);
+            return;
+        }
         if (_dc == null) return;
 
         if (_backdropRaw == null && renderSyntheticIfNoCapture)
@@ -475,12 +489,27 @@ public sealed class D2DRenderHost : IDisposable
         }
     }
 
+    public void PushBackdropOpacity(float opacity)
+    {
+        _backdropOpacityStack.Push(_currentBackdropOpacity);
+        _currentBackdropOpacity *= Math.Clamp(opacity, 0f, 1f);
+    }
+
+    public void PopBackdropOpacity()
+    {
+        _currentBackdropOpacity = _backdropOpacityStack.Count > 0 ? _backdropOpacityStack.Pop() : 1f;
+    }
+
     public void DrawFullscreenBackdropBlur(float opacity)
     {
         if (_dc == null || opacity <= 0.001f) return;
         float clamped = Math.Clamp(opacity, 0f, 1f);
         var full = new RectangleF(0, 0, Width, Height);
-        if (_backdropScreenBlur != null)
+        if (_liveBackdrop != null)
+        {
+            _liveBackdrop.SetFullscreenBlur(clamped);
+        }
+        else if (_backdropScreenBlur != null)
         {
             _dc.DrawBitmap(_backdropScreenBlur, full, clamped, D2DBitmapInterpolationMode.Linear, full);
         }
@@ -502,13 +531,20 @@ public sealed class D2DRenderHost : IDisposable
         float blend = Math.Clamp(blurredAlpha, 0f, 1f);
         var full = new RectangleF(0, 0, Width, Height);
 
-        if (blend < 0.999f && _backdropRaw != null)
+        if (_liveBackdrop != null)
         {
-            _dc.DrawBitmap(_backdropRaw, full, a * (1f - blend), D2DBitmapInterpolationMode.Linear, full);
+            _liveBackdrop.SetFullscreenBlur(a * blend);
         }
-        if (_backdropScreenBlur != null)
+        else
         {
-            _dc.DrawBitmap(_backdropScreenBlur, full, a * blend, D2DBitmapInterpolationMode.Linear, full);
+            if (blend < 0.999f && _backdropRaw != null)
+            {
+                _dc.DrawBitmap(_backdropRaw, full, a * (1f - blend), D2DBitmapInterpolationMode.Linear, full);
+            }
+            if (_backdropScreenBlur != null)
+            {
+                _dc.DrawBitmap(_backdropScreenBlur, full, a * blend, D2DBitmapInterpolationMode.Linear, full);
+            }
         }
 
         // Same cool dark scrim as the classic path, scaled by the backdrop opacity
@@ -547,7 +583,16 @@ public sealed class D2DRenderHost : IDisposable
             Opacity = 1f
         }, null!);
 
-        if (_backdropBlurred != null)
+        if (_liveBackdrop != null)
+        {
+            var m = _dc.Transform;
+            var tl = Vector2.Transform(new Vector2(rect.Left, rect.Top), m);
+            var br = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), m);
+            var screenRect = new RectangleF(tl.X, tl.Y, MathF.Max(0f, br.X - tl.X), MathF.Max(0f, br.Y - tl.Y));
+            float sx = MathF.Sqrt(m.M11 * m.M11 + m.M12 * m.M12);
+            _liveBackdrop.AddSurface(screenRect, radius * sx, _currentBackdropOpacity);
+        }
+        else if (_backdropBlurred != null)
         {
             _dc.DrawBitmap(_backdropBlurred, rect, 1f, D2DBitmapInterpolationMode.Linear, rect);
         }
@@ -592,6 +637,7 @@ public sealed class D2DRenderHost : IDisposable
         int oldWidth = Width, oldHeight = Height;
         Width = width;
         Height = height;
+        _liveBackdrop?.Resize(width, height);
         _backdropRaw?.Dispose(); _backdropRaw = null;
         _backdropScreenBlur?.Dispose(); _backdropScreenBlur = null;
         _backdropBlurred?.Dispose(); _backdropBlurred = null;
@@ -612,6 +658,10 @@ public sealed class D2DRenderHost : IDisposable
             BitmapOptions.Target | BitmapOptions.CannotDraw);
         using var target = _dc.CreateBitmapFromDxgiSurface(surface, props);
 
+        _backdropOpacityStack.Clear();
+        _currentBackdropOpacity = 1f;
+        _liveBackdrop?.BeginFrame();
+
         _dc.Target = target;
         _dc.BeginDraw();
         _dc.Clear(new Color4(0f, 0f, 0f, 0f));
@@ -619,6 +669,7 @@ public sealed class D2DRenderHost : IDisposable
         _dc.EndDraw();
         _dc.Target = null;
 
+        _liveBackdrop?.EndFrame();
         _swapChain.Present(1, PresentFlags.None);
     }
 
@@ -689,6 +740,8 @@ public sealed class D2DRenderHost : IDisposable
         _dc?.Dispose();
         _d2dDevice?.Dispose();
         _d2dFactory?.Dispose();
+        _liveBackdrop?.Dispose();
+        _liveBackdrop = null;
         _dcompVisual?.Dispose();
         _dcompTarget?.Dispose();
         _dcompDevice?.Dispose();

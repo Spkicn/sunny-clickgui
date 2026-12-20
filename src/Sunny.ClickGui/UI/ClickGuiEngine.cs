@@ -159,7 +159,7 @@ public sealed partial class ClickGuiEngine
                  }
                  MarkDirty();
              });
-            g.Float("blur", "Panel Blur", 12, 56, _registry.Appearance.PanelBlur, 2, 0)
+            g.Float("blur", "Panel Blur", 0, 48, _registry.Appearance.PanelBlur, 2, 0)
              .OnChange(v =>
              {
                  _registry.Appearance.PanelBlur = v;

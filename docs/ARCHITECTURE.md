@@ -103,14 +103,16 @@ ShowOverlay() 的关键顺序是**先抓帧再显示**：CaptureDesktopSnapshot(
 5. 每帧 _swapChain.GetBuffer<IDXGISurface>(0) → _dc.CreateBitmapFromDxgiSurface(surface, props) 得到 D2D1 目标位图（D2D1_BITMAP_OPTIONS_TARGET），BeginDraw / EndDraw 后 Present。
 6. `D2DRenderHost.Resize(width, height)` 对活动 swapchain 调 `ResizeBuffers(2, width, height, B8G8R8A8_UNorm, None)`，更新尺寸并让 `_backdropRaw`／`_backdropScreenBlur`／`_backdropBlurred` 与模糊缓存失效；离屏路径只更新状态与缓存。D2D context 固定 96 DPI，布局、抓帧与位图均按物理像素，避免混合 DPI 的缩放双重计费。
 
-### 4.2 桌面抓帧与两段模糊（真实时毛玻璃）
+### 4.2 实时 DWM 毛玻璃（LiveBackdropCompositor）与离屏回退
 
-毛玻璃不是半透明色块，而是**抓真桌面 → 模糊 → 卡片取子区域**：
+桌面实时模式不再使用 GDI 静态抓屏，而是直接接入 Windows 10/11 合成器：
 
-1. CaptureDesktopSnapshot(screenLeft, screenTop)：GDI BitBlt 把整块虚拟屏的桌面像素抓进 BGRA 缓冲（源码注释即 Capture underlying desktop pixels via GDI BitBlt into a BGRA buffer for real backdrop blur），转成 D2D 位图 _backdropRaw。异常时记日志并回退合成背景，不崩。
-2. **整屏层**（EnsureBlurredBackdrop 内，每次抓帧只算一次）：GaussianBlur / StandardDeviation = 3.2f / Quality / BorderMode.Soft → _backdropScreenBlur。此层每帧只是被 DrawFullscreenBackdropBlur(opacity) 直接贴出，**零额外模糊开销**。
-3. **卡片层**：先饱和度效果（对应原型的 saturate(160%)），再 GaussianBlur，StandardDeviation = (float)(clampedBlur * 0.55)，其中 clampedBlur = Math.Clamp(PanelBlur, 4.0, 56.0)。结果存 _backdropBlurred，并用 _lastBlurRadius 做 0.5 容差缓存——拖滑杆时不会每帧重建位图。
-4. 两段模糊都是**按需重算**（_screenBlurDirty），与 §2.2 配合，静止画面不产生 GPU 模糊。
+1. **窗口层**：[Platform/OverlayWindow.cs](../src/Sunny.ClickGui/Platform/OverlayWindow.cs) 创建窗口后调用 `SetWindowCompositionAttribute(WCA_ACCENT_POLICY, ACCENT_ENABLE_HOSTBACKDROP=5)` 解锁 Win32 HWND 的实时桌面像素采样。
+2. **合成树**：[Platform/LiveBackdropCompositor.cs](../src/Sunny.ClickGui/Platform/LiveBackdropCompositor.cs) 通过 `Windows.UI.Composition` 的 `HostBackdropBrush` 与零第三方原生依赖的 `ComWrappers`（暴露 `IGraphicsEffectD2D1Interop`）构建两层实时 GPU 模糊：
+   - 全屏轻柔模糊（`_fullscreenVisual`，固定 `sigma = 3.2`）；
+   - 卡片/浮层/通知/常驻桌面 HUD 的池化圆角 `SpriteVisual`（`CompositionGeometricClip` + 动态 `Blur.BlurAmount`，`PanelBlur` `0–48` 映射至 `0.5–24.0` sigma，带属性脏检查避免悬停/遥测刷新时触发多余重合成）；
+   - 顶层 `ForegroundSwapChainVisual` 承载透明前景 DXGI SwapChain（绘制阴影、tint、噪点、文字、控件与波前动画）。
+3. **离屏与兼容回退**：`--render` 离屏通道及不支持 `HostBackdropBrush` 的旧环境自动回退到合成背景 / GDI `BitBlt` + Direct2D `GaussianBlur` 管线，保持像素回归能力不变。
 
 ### 4.3 磨砂表面
 
@@ -185,7 +187,7 @@ InitializeOffscreen 建无窗口设备，DrawSyntheticBackdropIfOffscreen 在没
 
 ### 6.3 外观
 
-[Runtime/AppearanceConfig.cs](../src/Sunny.ClickGui/Runtime/AppearanceConfig.cs) 默认值：StyleHex = #EAECEF、StyleAlpha = 1.0、UiScale = 1.20、PanelBlur = 34.0、GlassGrain = true、GrainOpacity = 0.04、GuiKeybind = RShift、ColorFormat = HEX。它们既是渲染输入，也**同时**被 BuildConfigSchema 暴露成「灵动岛 → Config」弹层里的 Style / UI Scale / Panel Blur / Glass Grain / Grain Opacity，改完立即影响画面。
+[Runtime/AppearanceConfig.cs](../src/Sunny.ClickGui/Runtime/AppearanceConfig.cs) 默认值：StyleHex = #EAECEF、StyleAlpha = 1.0、UiScale = 1.20、PanelBlur = 30.0（范围 `0–48`）、GlassGrain = true、GrainOpacity = 0.04、GuiKeybind = RShift、ColorFormat = HEX。它们既是渲染输入，也**同时**被暴露在 `System › Click GUI` 与 Config 面板里，改完立即影响画面。
 
 ---
 

@@ -267,7 +267,7 @@ public sealed class ClickGuiHost : IDisposable
             // A visible overlay has an old-sized desktop capture (or passive notification). Hide
             // it for the GDI capture so its own DirectComposition content is not baked into the
             // backdrop, then restore the same no-activate/passive modality without touching focus.
-            if (_window.IsVisible)
+            if (_window.IsVisible && !_renderer.UsesLiveBackdrop)
             {
                 bool wasPassive = _window.IsPassiveMode;
                 _window.HideOverlay();

@@ -21,7 +21,7 @@ public sealed class ClickGuiModule : ModuleBase
         s.Group("glass-grp", "Glass Surface", g =>
         {
             UiScale = g.Float("scale", "UI Scale", 0.90, 1.50, 1.20, 0.05, 2);
-            PanelBlur = g.Float("blur", "Panel Blur", 12.0, 56.0, 34.0, 2.0, 0);
+            PanelBlur = g.Float("blur", "Panel Blur", 0.0, 48.0, 30.0, 2.0, 0);
             GlassGrain = g.Bool("grain", "Glass Grain", true);
             GrainOpacity = g.Float("grainOpacity", "Grain Opacity", 0.01, 0.12, 0.04, 0.01, 2)
                 .VisibleWhen(() => GlassGrain.Value);

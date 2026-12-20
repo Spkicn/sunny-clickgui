@@ -685,6 +685,7 @@ public sealed partial class ClickGuiEngine
                 MaskTransform = Matrix3x2.Identity,
                 Opacity = baseOpacity
             }, null!);
+            host.PushBackdropOpacity(baseOpacity);
         }
 
         if (curtainClip.HasValue)
@@ -850,6 +851,7 @@ public sealed partial class ClickGuiEngine
         }
         if (pushedLayer)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
         }
         dc.Transform = prevTransform;

@@ -117,7 +117,7 @@ public sealed class ConfigStore
             var a = registry.Appearance;
             a.StyleColor = RgbaColor.FromHex(dto.Appearance.StyleHex, dto.Appearance.StyleAlpha);
             a.UiScale = Math.Clamp(dto.Appearance.UiScale, 0.90, 1.50);
-            a.PanelBlur = Math.Clamp(dto.Appearance.PanelBlur, 12.0, 56.0);
+            a.PanelBlur = Math.Clamp(dto.Appearance.PanelBlur, 0.0, 48.0);
             a.GlassGrain = dto.Appearance.GlassGrain;
             a.GrainOpacity = Math.Clamp(dto.Appearance.GrainOpacity, 0.01, 0.12);
             a.GuiKeybind = string.IsNullOrWhiteSpace(dto.Appearance.GuiKeybind) ? null : dto.Appearance.GuiKeybind;

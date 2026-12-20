@@ -28,6 +28,13 @@ public sealed partial class ClickGuiEngine
     /// </summary>
     public void PrepareTransitionBlur(D2DRenderHost host)
     {
+        if (host.UsesLiveBackdrop)
+        {
+            // Keep DWM HostBackdropBrush blur sigma steady during open/close transitions so DWM
+            // does not rebuild its blur pyramid mid-animation (which causes visible flicker).
+            host.EnsureBlurredBackdrop(_registry.Appearance.PanelBlur, renderSyntheticIfNoCapture: false);
+            return;
+        }
         TransitionSample frame = CurrentTransitionSample();
         double px = double.IsNaN(frame.CardBlurPx) ? _registry.Appearance.PanelBlur : frame.CardBlurPx;
         host.EnsureBlurredBackdrop(px, renderSyntheticIfNoCapture: true);
@@ -71,12 +78,14 @@ public sealed partial class ClickGuiEngine
             {
                 float dy = (float)((1.0 - _guiFade.Value) * _tokens.Rem(0.5));
                 dc.Transform = Matrix3x2.CreateTranslation(0f, dy);
+                float classicOpacity = (float)Math.Min(1.0, _guiFade.Value * 1.15);
                 dc.PushLayer(new LayerParameters1
                 {
                     ContentBounds = new RectangleF(0, 0, host.Width, host.Height),
                     MaskTransform = Matrix3x2.Identity,
-                    Opacity = (float)Math.Min(1.0, _guiFade.Value * 1.15)
+                    Opacity = classicOpacity
                 }, null!);
+                host.PushBackdropOpacity(classicOpacity);
             }
         }
         else
@@ -97,6 +106,7 @@ public sealed partial class ClickGuiEngine
                     MaskTransform = Matrix3x2.Identity,
                     Opacity = opacity
                 }, null!);
+                host.PushBackdropOpacity(opacity);
             }
         }
 
@@ -131,6 +141,7 @@ public sealed partial class ClickGuiEngine
 
         if (pushedFade)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
             dc.Transform = Matrix3x2.Identity;
         }
@@ -172,17 +183,23 @@ public sealed partial class ClickGuiEngine
 
         if (layered)
         {
+            float layerAlpha = (float)Math.Clamp(alpha, 0.0, 1.0);
             dc.PushLayer(new LayerParameters1
             {
                 ContentBounds = new RectangleF(0, 0, host.Width, host.Height),
                 MaskTransform = Matrix3x2.Identity,
-                Opacity = (float)Math.Clamp(alpha, 0.0, 1.0)
+                Opacity = layerAlpha
             }, null!);
+            host.PushBackdropOpacity(layerAlpha);
         }
 
         DrawCategoryPanel(host, pl);
 
-        if (layered) dc.PopLayer();
+        if (layered)
+        {
+            host.PopBackdropOpacity();
+            dc.PopLayer();
+        }
         dc.Transform = baseTransform;
         if (clipped) dc.PopAxisAlignedClip();
     }
@@ -198,6 +215,7 @@ public sealed partial class ClickGuiEngine
         if (fadeTopForHudDrag)
         {
             dc.PushLayer(new LayerParameters1 { ContentBounds = r, MaskTransform = Matrix3x2.Identity, Opacity = 0.14f }, null!);
+            host.PushBackdropOpacity(0.14f);
         }
 
         float navRad = _tokens.Rem(0.3125);
@@ -216,6 +234,7 @@ public sealed partial class ClickGuiEngine
 
         if (fadeTopForHudDrag)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
         }
 
@@ -909,8 +928,10 @@ public sealed partial class ClickGuiEngine
         var prevT = dc.Transform;
         if (anim)
         {
+            float popOp = Math.Min(1f, e * 1.25f);
             dc.Transform = Matrix3x2.CreateTranslation(0f, (1f - e) * -_tokens.Rem(0.35)) * prevT;
-            dc.PushLayer(new LayerParameters1 { ContentBounds = new RectangleF(r.X - 24, r.Y - 24, r.Width + 48, r.Height + 48), MaskTransform = Matrix3x2.Identity, Opacity = Math.Min(1f, e * 1.25f) }, null!);
+            dc.PushLayer(new LayerParameters1 { ContentBounds = new RectangleF(r.X - 24, r.Y - 24, r.Width + 48, r.Height + 48), MaskTransform = Matrix3x2.Identity, Opacity = popOp }, null!);
+            host.PushBackdropOpacity(popOp);
         }
 
         host.DrawFrostedSurface(r, _tokens.PopoverRadius, _tokens.PopoverBg, _tokens.Hairline, grain, elevated: true);
@@ -938,6 +959,7 @@ public sealed partial class ClickGuiEngine
 
         if (anim)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
             dc.Transform = prevT;
         }
@@ -954,8 +976,10 @@ public sealed partial class ClickGuiEngine
         var prevT = dc.Transform;
         if (anim)
         {
+            float popOp = Math.Min(1f, e * 1.25f);
             dc.Transform = Matrix3x2.CreateTranslation(0f, (1f - e) * -_tokens.Rem(0.3)) * prevT;
-            dc.PushLayer(new LayerParameters1 { ContentBounds = new RectangleF(b.X - 24, b.Y - 24, b.Width + 48, b.Height + 48), MaskTransform = Matrix3x2.Identity, Opacity = Math.Min(1f, e * 1.25f) }, null!);
+            dc.PushLayer(new LayerParameters1 { ContentBounds = new RectangleF(b.X - 24, b.Y - 24, b.Width + 48, b.Height + 48), MaskTransform = Matrix3x2.Identity, Opacity = popOp }, null!);
+            host.PushBackdropOpacity(popOp);
         }
 
         host.DrawFrostedSurface(b, _tokens.PopoverRadius, _tokens.PopoverBg, _tokens.Hairline, grain, elevated: true);
@@ -967,6 +991,7 @@ public sealed partial class ClickGuiEngine
 
         if (anim)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
             dc.Transform = prevT;
         }
@@ -1595,6 +1620,7 @@ public sealed partial class ClickGuiEngine
         if (e < 0.999f)
         {
             dc.PushLayer(new LayerParameters1 { ContentBounds = new RectangleF(card.X - 24, card.Y - 24, card.Width + 48, card.Height + 48), MaskTransform = Matrix3x2.Identity, Opacity = e }, null!);
+            host.PushBackdropOpacity(e);
         }
 
         host.DrawFrostedSurface(card, _tokens.PanelRadius, _tokens.PopoverBg, _tokens.Hairline, (float)_registry.Appearance.EffectiveGrainOpacity, elevated: true);
@@ -1610,7 +1636,11 @@ public sealed partial class ClickGuiEngine
         DrawText(host, "Press any key · Esc to unbind", SansFont, _tokens.Rem(0.625), FontWeight.Normal, _tokens.TextMuted,
             new RectangleF(card.X, card.Y + _tokens.Rem(3.55), card.Width, _tokens.Rem(1.0)), TextAlignment.Center);
 
-        if (e < 0.999f) dc.PopLayer();
+        if (e < 0.999f)
+        {
+            host.PopBackdropOpacity();
+            dc.PopLayer();
+        }
     }
 
     private void DrawGradientBar(D2DRenderHost host, RectangleF rect, GradientValue g, float radius)

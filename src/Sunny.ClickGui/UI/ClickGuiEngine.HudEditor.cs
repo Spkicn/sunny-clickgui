@@ -174,6 +174,7 @@ public sealed partial class ClickGuiEngine
                 MaskTransform = Matrix3x2.Identity,
                 Opacity = 0.14f
             }, null!);
+            host.PushBackdropOpacity(0.14f);
         }
 
         float grain = (float)_registry.Appearance.EffectiveGrainOpacity;
@@ -197,6 +198,7 @@ public sealed partial class ClickGuiEngine
 
         if (dragging)
         {
+            host.PopBackdropOpacity();
             dc.PopLayer();
         }
     }
