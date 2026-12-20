@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{D5169F32-88DC-49B9-B738-5D429B15D8B7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sunny.ClickGui.Contracts", "src\Sunny.ClickGui.Contracts\Sunny.ClickGui.Contracts.csproj", "{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sunny.ClickGui", "src\Sunny.ClickGui\Sunny.ClickGui.csproj", "{F8B9536C-78C2-49D2-9023-A5677EAE8428}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "samples", "samples", "{193B7BEE-94F1-468F-800F-6F01E45AE857}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sunny.ClickGui.SampleHost", "samples\Sunny.ClickGui.SampleHost\Sunny.ClickGui.SampleHost.csproj", "{17C4F913-6035-4770-A640-5645EA209A97}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sunny.ClickGui.SamplePlugin", "samples\Sunny.ClickGui.SamplePlugin\Sunny.ClickGui.SamplePlugin.csproj", "{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F8B9536C-78C2-49D2-9023-A5677EAE8428}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F8B9536C-78C2-49D2-9023-A5677EAE8428}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F8B9536C-78C2-49D2-9023-A5677EAE8428}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F8B9536C-78C2-49D2-9023-A5677EAE8428}.Release|Any CPU.Build.0 = Release|Any CPU
+		{17C4F913-6035-4770-A640-5645EA209A97}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{17C4F913-6035-4770-A640-5645EA209A97}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{17C4F913-6035-4770-A640-5645EA209A97}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{17C4F913-6035-4770-A640-5645EA209A97}.Release|Any CPU.Build.0 = Release|Any CPU
+		{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{886B41A0-F4E1-412D-B3AB-FA98F4FA11AA} = {D5169F32-88DC-49B9-B738-5D429B15D8B7}
+		{F8B9536C-78C2-49D2-9023-A5677EAE8428} = {D5169F32-88DC-49B9-B738-5D429B15D8B7}
+		{17C4F913-6035-4770-A640-5645EA209A97} = {193B7BEE-94F1-468F-800F-6F01E45AE857}
+		{67E1E81B-5DCD-4A0B-98B6-4DA43B74245E} = {193B7BEE-94F1-468F-800F-6F01E45AE857}
+	EndGlobalSection
+EndGlobal

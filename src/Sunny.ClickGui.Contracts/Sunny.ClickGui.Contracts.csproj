@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Sunny.ClickGui.Contracts</RootNamespace>
+    <AssemblyName>Sunny.ClickGui.Contracts</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>Sunny.ClickGui.Contracts</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Spkicn</Authors>
+    <Description>Zero-dependency contract SDK for building decoupled modules, settings schemas, HUD widgets, and drop-in plugins for the Sunny ClickGUI framework.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>clickgui;overlay;plugin;sdk;direct2d;windows</PackageTags>
+    <RepositoryUrl>https://github.com/Spkicn/sunny-clickgui</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+</Project>

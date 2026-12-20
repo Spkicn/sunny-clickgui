@@ -1,0 +1,40 @@
+# ---- .NET / Visual Studio ----
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userprefs
+*.pdb
+*.dll
+*.binlog
+TestResults/
+
+# ---- C / C++ 编译产物（bench-gl）----
+*.obj
+*.o
+*.exe
+*.lib
+*.ilk
+*.pch
+*.exp
+
+# ---- Python 缓存（tools/）----
+__pycache__/
+*.pyc
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+*.log
+*.tmp
+
+# ---- 外部只读参考源：第三方源码 + 嵌套 Git 仓库（imgui / JackalClient）+ 二进制，不入库 ----
+_refs/
+
+# ---- 本地采样产物（帧带中间帧；联系表入库到 docs/baselines/）----
+/artifacts/
+# -p:OutputPath=artifacts... 时 MSBuild 会在各项目目录下另建一份，别让它混进来
+**/artifacts/

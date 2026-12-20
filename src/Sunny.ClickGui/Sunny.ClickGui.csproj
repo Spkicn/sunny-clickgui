@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Sunny.ClickGui</RootNamespace>
+    <AssemblyName>Sunny.ClickGui</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>Sunny.ClickGui</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Spkicn</Authors>
+    <Description>Native Windows Direct3D 11 / Direct2D 1.1 / DirectComposition frosted-glass ClickGUI overlay framework with decoupled plugin loader, HUD Editor, Profiles, and click-through Notifications.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>clickgui;direct2d;directcomposition;overlay;hud;windows;dotnet</PackageTags>
+    <RepositoryUrl>https://github.com/Spkicn/sunny-clickgui</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sunny.ClickGui.Contracts\Sunny.ClickGui.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct2D1" Version="2.4.2" />
+    <PackageReference Include="Vortice.Direct3D11" Version="2.4.2" />
+    <PackageReference Include="Vortice.DirectComposition" Version="2.4.2" />
+    <PackageReference Include="Vortice.DXGI" Version="2.4.2" />
+  </ItemGroup>
+</Project>

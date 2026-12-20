@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Sunny.ClickGui.SampleHost</AssemblyName>
+    <RootNamespace>Sunny.ClickGui.SampleHost</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sunny.ClickGui\Sunny.ClickGui.csproj" />
+    <ProjectReference Include="..\..\src\Sunny.ClickGui.Contracts\Sunny.ClickGui.Contracts.csproj" />
+  </ItemGroup>
+</Project>
